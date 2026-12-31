@@ -106,7 +106,7 @@ export async function launch() {
       },
       async goto(url) {
         await cdp('Page.navigate', { url });
-        await page.until(() => document.querySelector('#daily-sub')?.textContent || !document.querySelector('[data-screen="error"]')?.hidden);
+        await page.until(() => document.querySelector('#daily-sub')?.textContent || document.querySelector('[data-screen="error"]')?.hidden === false);
       },
       click: (selector) => page.run((s) => document.querySelector(s).click(), selector),
       view: () => page.run(() => document.querySelector('#app').dataset.view),
