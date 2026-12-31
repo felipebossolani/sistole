@@ -6,7 +6,9 @@ A browser game where you fly a nanoship up an artery to the heart. The current s
 
 **[Play now](https://felipebossolani.github.io/sistole/)**
 
-![A nanoship approaching a clot](web/card.png)
+[![Gameplay: the ship refuels and breaks a clot](docs/gameplay.gif)](https://felipebossolani.github.io/sistole/media/gameplay-en.mp4)
+
+Click to watch the 30-second video with sound.
 
 - **River of the Day:** one endless river per UTC date, the same for everyone. Add `?seed=ANYTHING` to the URL to play or share another one.
 - **Campaign:** 20 stages, from the capillaries to the heart.

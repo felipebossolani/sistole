@@ -6,7 +6,9 @@ Un juego de navegador en el que pilotas una nanonave por la arteria hasta el cor
 
 **[Juega ahora](https://felipebossolani.github.io/sistole/)**
 
-![Una nanonave acercándose a un coágulo](web/card.png)
+[![El juego en acción: la nave recarga y rompe un coágulo](docs/gameplay.gif)](https://felipebossolani.github.io/sistole/media/gameplay-es.mp4)
+
+Haz clic para ver el vídeo de 30 segundos, con sonido.
 
 - **Río del Día:** un río sin fin por fecha UTC, igual para todos. Añade `?seed=LOQUESEA` a la URL para jugar o compartir otro.
 - **Campaña:** 20 fases, de los capilares al corazón.
