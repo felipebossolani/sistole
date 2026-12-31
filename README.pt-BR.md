@@ -1,5 +1,7 @@
 # Sístole
 
+[![Written in Blood](https://awesome-blood.com/badges/written-in-blood.svg)](https://awesome-blood.com/)
+
 [English](README.md) · **Português** · [Español](README.es.md)
 
 Um jogo de navegador em que você pilota uma nanonave pela artéria até o coração. A corrente dispara a cada batida, e o tiro dado na batida machuca o coágulo em dobro.

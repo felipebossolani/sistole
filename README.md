@@ -1,5 +1,7 @@
 # Sístole
 
+[![Written in Blood](https://awesome-blood.com/badges/written-in-blood.svg)](https://awesome-blood.com/)
+
 **English** · [Português](README.pt-BR.md) · [Español](README.es.md)
 
 A browser game where you fly a nanoship up an artery to the heart. The current surges with every heartbeat, and a shot fired on the beat hits clots twice as hard.
