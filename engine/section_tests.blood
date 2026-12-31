@@ -1,0 +1,140 @@
+namespace sistole
+
+/// Oxygen the player is assumed to bring into a section, and must be able to carry out of it.
+/// Holding for one section, it holds by induction for the whole endless river.
+const CARRY: i32 = 800
+
+/// Brakes over red cells and while shooting at the clot; cruises elsewhere.
+priv fn careful_input(s: Section, y: i32) -> u32 {
+    if y > 1060 && y < CLOT_Y { return INPUT_BRAKE }
+    for b in s.bodies {
+        if b.kind == RED_CELL && y + SHIP_HEIGHT + 16 > b.y && y < b.y + height_of(RED_CELL) { return INPUT_BRAKE }
+    }
+    0
+}
+
+/// Best oxygen on arrival at the center of the exit gate, or -1 when the section cannot be crossed.
+///
+/// Walks every reachable `x` at once with the game's own speed, pulse, wall and oxygen rules.
+/// It moves sideways at 1 px per tick, well under the ship's 1.75, so a human can follow the path.
+priv fn best_exit(s: Section, bpm: i32, start_pulse: i32) -> i32 {
+    let oxygen: [i32; 160] = [-1; 160]
+    oxygen[80] = CARRY
+    let y: i32 = 0
+    let speed = SPEED_CRUISE
+    let pulse = start_pulse
+    while y < LENGTH * Q {
+        let py = y / Q
+        speed = approach(speed, target_speed(careful_input(s, py)), SPEED_EASE)
+        pulse = next_pulse(pulse, bpm)
+        y += travel(speed, pulse)
+        py = y / Q
+        let tail = s.slice(py)
+        let nose = s.slice(py + SHIP_HEIGHT)
+        // Center of the red cell alongside the ship, or far away.
+        let cell: i32 = -999
+        for b in s.bodies {
+            if b.kind == RED_CELL && py < b.y + height_of(RED_CELL) && py + SHIP_HEIGHT > b.y { cell = b.x / Q }
+        }
+        let next: [i32; 160] = [-1; 160]
+        for x in 1..159i32 {
+            let i = x.to_u64()
+            let best = max(oxygen[i], max(oxygen[i - 1], oxygen[i + 1]))
+            if best <= 0 || !tail.fits(x, SHIP_HALF) || !nose.fits(x, SHIP_HALF) { continue }
+            let refilling = (x - cell).abs() < SHIP_HALF + half_width(RED_CELL)
+            next[i] = breathe(best, refilling)
+        }
+        oxygen = next
+    }
+    oxygen[80]
+}
+
+priv fn assert_crossable(seed: u32, index: u32, difficulty: i32, bpm: i32) {
+    let s = generate_section(seed, index, difficulty)
+    for start in [0i32, 1200, 2400] {
+        let left = best_exit(s, bpm, start)
+        if left < CARRY { let _ = dbg("$seed/$index difficulty=$difficulty bpm=$bpm start=$start left=$left") }
+        assert left >= CARRY
+    }
+}
+
+test "Should_BeCrossableWithOxygen_When_SeedIsArbitrary" (seed: u64) {
+    for k in 0..10u32 {
+        for difficulty in 0..=DIFFICULTY_MAX {
+            let s = (seed * 7919 + 13).to_u32() + k
+            assert_crossable(s, k, difficulty, 60)
+            assert_crossable(s, k + 1, difficulty, BPM_MAX)
+        }
+    }
+}
+
+test "Should_BeCrossableWithOxygen_When_PlayingTheDailyRiver" (seed: u64) {
+    let c = daily_course(seed.to_u32() + 20261231)
+    for i in 0..40u32 { assert_crossable(c.seed, i, c.difficulty_at(i), c.bpm_at(i)) }
+}
+
+test "Should_BeCrossableWithOxygen_When_PlayingEachCampaignStage" {
+    for n in 0..STAGE_COUNT {
+        let c = stage_course(n)
+        for i in c.first..c.first + c.sections {
+            assert_crossable(c.seed, i, c.difficulty_at(i), c.bpm_at(i))
+            assert_crossable(c.seed, i, c.difficulty_at(i), BPM_MAX)
+        }
+    }
+}
+
+test "Should_RejectASection_When_ItIsBlockedOrDry" {
+    let dry = generate_section(1101, 0, 0)
+    for b in mut dry.bodies { if b.kind == RED_CELL { b.kind = NOTHING } }
+    assert best_exit(dry, 60, 0) < CARRY
+    let blocked = generate_section(1101, 0, 0)
+    blocked.island_left[80] = 0
+    blocked.island_right[80] = WIDTH
+    assert best_exit(blocked, 60, 0) == -1
+}
+
+test "Should_ReturnTheSameSection_When_ArgumentsRepeat" {
+    let a = generate_section(42, 7, 9)
+    let b = generate_section(42, 7, 9)
+    for i in 0..161u64 { assert a.left[i] == b.left[i] && a.island_right[i] == b.island_right[i] }
+    for i in 0..BODIES { assert a.bodies[i] == b.bodies[i] }
+}
+
+test "Should_AlternateOpenAndForked_When_IndexAdvances" (seed: u64) {
+    for i in 0..20u32 {
+        let s = generate_section(seed.to_u32(), i, 5)
+        let forked = false
+        for y in 0..LENGTH {
+            let c = s.slice(y)
+            if c.il < c.ir { forked = true }
+        }
+        assert forked == (i % 2 == 1)
+    }
+}
+
+test "Should_KeepWallsOnScreen_When_Generated" (seed: u64) {
+    for i in 0..32u32 {
+        for difficulty in 0..=DIFFICULTY_MAX {
+            let s = generate_section(seed.to_u32() + 900, i, difficulty)
+            for y in 0..LENGTH {
+                let c = s.slice(y)
+                assert c.l >= 0 && c.r <= WIDTH && c.r - c.l >= 2 * SHIP_HALF
+            }
+        }
+    }
+}
+
+test "Should_OfferFewerRedCells_When_DifficultyGrows" {
+    let previous = 99i32
+    for difficulty in 0..=DIFFICULTY_MAX {
+        for i in 0..60u32 {
+            let s = generate_section(31, i, difficulty)
+            let cells: i32 = 0
+            for b in s.bodies { if b.kind == RED_CELL { cells += 1 } }
+            assert cells == red_cells_per_section(difficulty)
+        }
+        assert red_cells_per_section(difficulty) <= previous
+        previous = red_cells_per_section(difficulty)
+    }
+    assert previous == 1
+}

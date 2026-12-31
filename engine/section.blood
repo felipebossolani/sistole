@@ -1,0 +1,247 @@
+/// Section generator: `generate_section(seed, index, difficulty) -> Section`.
+/// Every section starts and ends at the same gate, so any two of them fit together.
+namespace sistole
+
+pub const ROW: i32 = 8
+pub const LENGTH: i32 = 1280
+pub const CLOT_Y: i32 = 1232
+pub const CLOT_HEIGHT: i32 = 16
+pub const BODIES: u64 = 26
+
+const CENTER: i32 = 80
+const MARGIN: i32 = 6
+const GATE_HALF: i32 = 28
+const GATE_START: i32 = 5
+const GATE_END: i32 = 148
+const RETURN_ROW: i32 = 134
+const SLOT_Y: i32 = 96
+const SLOT_STEP: i32 = 42
+
+/// Anything the ship can meet: enemies and giant red cells.
+@repr(C)
+@derive(Copy, Eq)
+pub struct Body {
+    kind: i32
+    /// Center, in Q8.
+    x: i32
+    /// Bottom edge, in section pixels.
+    y: i32
+    vx: i32
+    lo: i32
+    hi: i32
+}
+
+/// Edges are sampled every `ROW` pixels and interpolated in between.
+@repr(C)
+@derive(Copy)
+pub struct Section {
+    left: [i32; 161]
+    right: [i32; 161]
+    island_left: [i32; 161]
+    island_right: [i32; 161]
+    bodies: [Body; 26]
+    clot: i32
+    clot_max: i32
+}
+
+/// The walls at one height. There is no island when `il >= ir`.
+@derive(Copy, Eq)
+pub struct Slice { l: i32, r: i32, il: i32, ir: i32 }
+
+pub struct Dice { seed: u64, k: u64 }
+
+pub fn Dice.new(seed: u32, index: u32) -> Dice {
+    Dice { seed: std.rand.splitmix_mix((seed.to_u64() << 32) | index.to_u64()), k: 0 }
+}
+
+/// An integer in `0..n`.
+pub fn Dice.below(mut dice: Dice, n: i32) -> i32 {
+    dice.k += 1
+    ((std.rand.splitmix_word(dice.seed, dice.k) >> 33) % n.to_u64()).to_i32()
+}
+
+/// An integer in `-n..=n`.
+pub fn Dice.around(mut dice: Dice, n: i32) -> i32 { dice.below(2 * n + 1) - n }
+
+pub fn no_body() -> Body { Body { kind: NOTHING, x: 0, y: 0, vx: 0, lo: 0, hi: 0 } }
+
+/// A plain gate-wide tube with no bodies and no clot.
+pub fn empty_section() -> Section {
+    Section {
+        left: [CENTER - GATE_HALF; 161]
+        right: [CENTER + GATE_HALF; 161]
+        island_left: [CENTER; 161]
+        island_right: [CENTER; 161]
+        bodies: [no_body(); 26]
+        clot: 0
+        clot_max: 0
+    }
+}
+
+priv fn mix_edge(a: i32, b: i32, f: i32) -> i32 { a + (b - a) * f / ROW }
+
+pub fn Section.slice(s: Section, y: i32) -> Slice {
+    let inside = min(max(y, 0), LENGTH - 1)
+    let r: u64 = (inside / ROW).to_u64()
+    let f = inside % ROW
+    Slice {
+        l: mix_edge(s.left[r], s.left[r + 1], f)
+        r: mix_edge(s.right[r], s.right[r + 1], f)
+        il: mix_edge(s.island_left[r], s.island_left[r + 1], f)
+        ir: mix_edge(s.island_right[r], s.island_right[r + 1], f)
+    }
+}
+
+/// Does a box of half width `half` centered on `x` fit?
+pub fn Slice.fits(c: Slice, x: i32, half: i32) -> bool {
+    x - half >= c.l && x + half <= c.r && (c.il >= c.ir || x + half <= c.il || x - half >= c.ir)
+}
+
+/// Straight walls from row `r0`, as already carved, to `left`/`right` at row `r1`.
+priv fn carve_to(mut s: Section, r0: i32, r1: i32, left: i32, right: i32) {
+    let left0 = s.left[r0.to_u64()]
+    let right0 = s.right[r0.to_u64()]
+    for r in r0 + 1..=r1 {
+        s.left[r.to_u64()] = left0 + (left - left0) * (r - r0) / (r1 - r0)
+        s.right[r.to_u64()] = right0 + (right - right0) * (r - r0) / (r1 - r0)
+    }
+}
+
+/// Open artery: short stretches, each pulling the walls toward a new target.
+priv fn carve_open(mut s: Section, mut dice: Dice, difficulty: i32) {
+    let r = GATE_START
+    while r < RETURN_ROW {
+        let end = min(r + 6 + dice.below(7), RETURN_ROW)
+        let half = 34 - difficulty + dice.below(29 - difficulty)
+        let center = CENTER + dice.around(CENTER - MARGIN - half)
+        // At most 5 px per 8 px row, so the ship can always follow the bend.
+        let bend = 5 * (end - r)
+        let left = approach(s.left[r.to_u64()], center - half, bend)
+        let right = approach(s.right[r.to_u64()], center + half, bend)
+        carve_to(mut s, r, end, left, right)
+        r = end
+    }
+}
+
+/// Forked artery: two islands with a breather between them. All four edges meander together.
+priv fn carve_forked(mut s: Section, mut dice: Dice, difficulty: i32) {
+    let channel = 40 - difficulty
+    for k in 0..2i32 {
+        let start = 20 + k * 62
+        let end = start + 38 + dice.below(10)
+        let island = 9 + dice.below(60 - channel)
+        let half = min(island + channel, CENTER - MARGIN)
+        let slack = min(CENTER - MARGIN - half, 10)
+        let offset = dice.around(slack)
+        let from = if k == 0 { GATE_START } else { start - 14 }
+        carve_to(mut s, from, start, CENTER + offset - half, CENTER + offset + half)
+        let r = start
+        while r < end {
+            let next = min(r + 8, end)
+            let target = approach(offset, dice.around(slack), 2 * (next - r))
+            for i in r..=next {
+                let c = CENTER + offset + (target - offset) * (i - r) / (next - r)
+                let taper = min(min(i - start, end - i), 5)
+                s.left[i.to_u64()] = c - half
+                s.right[i.to_u64()] = c + half
+                s.island_left[i.to_u64()] = c - island * taper / 5
+                s.island_right[i.to_u64()] = c + island * taper / 5
+            }
+            offset = target
+            r = next
+        }
+        let waist = 32 - difficulty / 2
+        let to = if k == 0 { 68 } else { RETURN_ROW }
+        carve_to(mut s, end, to, CENTER - waist, CENTER + waist)
+    }
+}
+
+/// Free span between `y` and `y + height`. Around an island, `side` picks the branch.
+priv fn free_span(s: Section, y: i32, height: i32, side: i32) -> (i32, i32) {
+    let lo = 0
+    let hi = WIDTH
+    let k = 0
+    while k <= height {
+        let c = s.slice(y + k)
+        lo = max(lo, c.l)
+        hi = min(hi, c.r)
+        if c.il < c.ir {
+            if side == 0 { hi = min(hi, c.il) } else { lo = max(lo, c.ir) }
+        }
+        k += 2
+    }
+    (lo, hi)
+}
+
+priv fn place_red_cells(mut s: Section, mut dice: Dice, difficulty: i32) {
+    let count = red_cells_per_section(difficulty)
+    let slots = BODIES.to_i32()
+    let band = slots / count
+    let half = half_width(RED_CELL) + 1
+    for k in 0..count {
+        let first = k * band + band / 3 + dice.below(band / 3)
+        // Slide to the next slot when the cell does not fit in this one.
+        for step in 0..band {
+            let slot = (first + step) % slots
+            let y = SLOT_Y + slot * SLOT_STEP
+            let (lo, hi) = free_span(s, y, height_of(RED_CELL), dice.below(2))
+            let room = hi - lo - 2 * half
+            if room >= 0 && s.bodies[slot.to_u64()].kind == NOTHING {
+                let x = lo + half + dice.below(room + 1)
+                s.bodies[slot.to_u64()] = Body { kind: RED_CELL, x: x * Q, y, vx: 0, lo: 0, hi: 0 }
+                break
+            }
+        }
+    }
+}
+
+priv fn parasite(y: i32, heading: i32, difficulty: i32) -> Body {
+    let lo = -12 * Q
+    let hi = (WIDTH + 12) * Q
+    let x = if heading > 0 { lo } else { hi }
+    Body { kind: PARASITE, x, y, vx: heading * (380 + 16 * difficulty), lo, hi }
+}
+
+priv fn place_enemies(mut s: Section, mut dice: Dice, difficulty: i32) {
+    for slot in 1..BODIES.to_i32() {
+        if s.bodies[slot.to_u64()].kind != NOTHING || dice.below(100) >= 30 + 3 * difficulty { continue }
+        let y = SLOT_Y + slot * SLOT_STEP + dice.below(8)
+        let heading = 1 - 2 * dice.below(2)
+        if difficulty >= 3 && dice.below(100) < 12 + difficulty {
+            s.bodies[slot.to_u64()] = parasite(y, heading, difficulty)
+            continue
+        }
+        let kind = if dice.below(100) < 55 { BACTERIUM } else { VIRUS }
+        let (left, right) = free_span(s, y, height_of(kind), dice.below(2))
+        let lo = left + half_width(kind) + 1
+        let hi = right - half_width(kind) - 1
+        if hi < lo { continue }
+        let speed = if dice.below(100) >= 35 + 4 * difficulty || hi - lo < 8 {
+            0
+        } else if kind == BACTERIUM {
+            40 + 4 * difficulty
+        } else {
+            90 + 9 * difficulty
+        }
+        let x = lo + dice.below(hi - lo + 1)
+        s.bodies[slot.to_u64()] = Body { kind, x: x * Q, y, vx: heading * speed, lo: lo * Q, hi: hi * Q }
+    }
+}
+
+/// Even indexes are open arteries; odd ones fork.
+pub fn generate_section(seed: u32, index: u32, difficulty: i32) -> Section {
+    let level = min(max(difficulty, 0), DIFFICULTY_MAX)
+    let s = empty_section()
+    let dice = Dice.new(seed, index)
+    if index % 2 == 0 {
+        carve_open(mut s, mut dice, level)
+    } else {
+        carve_forked(mut s, mut dice, level)
+    }
+    carve_to(mut s, RETURN_ROW, GATE_END, CENTER - GATE_HALF, CENTER + GATE_HALF)
+    place_red_cells(mut s, mut dice, level)
+    place_enemies(mut s, mut dice, level)
+    s.clot_max = clot_health(level)
+    s.clot = s.clot_max
+    s
+}

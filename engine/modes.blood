@@ -1,0 +1,120 @@
+/// The two modes are only data: seed, difficulty, bpm and number of sections.
+namespace sistole
+
+pub const DAILY: i32 = 0
+pub const CAMPAIGN: i32 = 1
+pub const STAGE_COUNT: u32 = 20
+pub const SECTIONS_PER_STAGE: u32 = 3
+
+/// `name` is a code: the text for each language lives on the JS side.
+@derive(Copy)
+pub struct Stage { name: i32, seed: u32, difficulty: i32, bpm: i32, palette: i32 }
+
+pub const STAGES: [Stage; 20] = [
+    // Capillaries
+    Stage { name: 0, seed: 1101, difficulty: 0, bpm: 60, palette: 0 },
+    Stage { name: 1, seed: 1202, difficulty: 0, bpm: 64, palette: 0 },
+    Stage { name: 2, seed: 1303, difficulty: 1, bpm: 68, palette: 0 },
+    Stage { name: 3, seed: 1404, difficulty: 2, bpm: 72, palette: 0 },
+    // Lung
+    Stage { name: 4, seed: 2101, difficulty: 3, bpm: 76, palette: 1 },
+    Stage { name: 5, seed: 2202, difficulty: 3, bpm: 80, palette: 1 },
+    Stage { name: 6, seed: 2303, difficulty: 4, bpm: 84, palette: 1 },
+    Stage { name: 7, seed: 2404, difficulty: 5, bpm: 88, palette: 1 },
+    // Liver
+    Stage { name: 8, seed: 3101, difficulty: 6, bpm: 92, palette: 2 },
+    Stage { name: 9, seed: 3202, difficulty: 6, bpm: 96, palette: 2 },
+    Stage { name: 10, seed: 3303, difficulty: 7, bpm: 100, palette: 2 },
+    Stage { name: 11, seed: 3404, difficulty: 8, bpm: 106, palette: 2 },
+    // Brain
+    Stage { name: 12, seed: 4101, difficulty: 9, bpm: 110, palette: 3 },
+    Stage { name: 13, seed: 4202, difficulty: 9, bpm: 114, palette: 3 },
+    Stage { name: 14, seed: 4303, difficulty: 10, bpm: 118, palette: 3 },
+    Stage { name: 15, seed: 4404, difficulty: 11, bpm: 124, palette: 3 },
+    // Heart
+    Stage { name: 16, seed: 5101, difficulty: 12, bpm: 130, palette: 4 },
+    Stage { name: 17, seed: 5202, difficulty: 13, bpm: 136, palette: 4 },
+    Stage { name: 18, seed: 5303, difficulty: 14, bpm: 142, palette: 4 },
+    Stage { name: 19, seed: 5404, difficulty: 15, bpm: 150, palette: 4 },
+]
+
+/// Everything that differs between one run and another.
+@repr(C)
+@derive(Copy)
+pub struct Course {
+    mode: i32
+    seed: u32
+    first: u32
+    /// Zero means endless.
+    sections: u32
+    difficulty: i32
+    bpm: i32
+    /// Difficulty grows by 1 every this many sections; zero keeps it fixed.
+    sections_per_level: u32
+    bpm_per_section: i32
+    palette: i32
+    name: i32
+}
+
+pub fn daily_course(seed: u32) -> Course {
+    Course {
+        mode: DAILY
+        seed
+        first: 0
+        sections: 0
+        difficulty: 0
+        bpm: 66
+        sections_per_level: 2
+        bpm_per_section: 3
+        palette: 0
+        name: -1
+    }
+}
+
+/// Three sections per stage also alternates parity: one stage opens wide, the next opens forked.
+pub fn stage_course(number: u32) -> Course {
+    let n = if number < STAGE_COUNT { number } else { STAGE_COUNT - 1 }
+    let stage = STAGES[n.to_u64()]
+    Course {
+        mode: CAMPAIGN
+        seed: stage.seed
+        first: n * SECTIONS_PER_STAGE
+        sections: SECTIONS_PER_STAGE
+        difficulty: stage.difficulty
+        bpm: stage.bpm
+        sections_per_level: 0
+        bpm_per_section: 0
+        palette: stage.palette
+        name: stage.name
+    }
+}
+
+pub fn Course.difficulty_at(c: Course, index: u32) -> i32 {
+    if c.sections_per_level == 0 { return c.difficulty }
+    min(DIFFICULTY_MAX, c.difficulty + ((index - c.first) / c.sections_per_level).to_i32())
+}
+
+pub fn Course.bpm_at(c: Course, index: u32) -> i32 {
+    let passed = min(100, (index - c.first).to_i32())
+    min(BPM_MAX, c.bpm + c.bpm_per_section * passed)
+}
+
+pub fn Course.palette_at(c: Course, index: u32) -> i32 {
+    if c.mode == CAMPAIGN { c.palette } else { (index / 4 % 5).to_i32() }
+}
+
+pub fn Course.section(c: Course, index: u32) -> Section {
+    generate_section(c.seed, index, c.difficulty_at(index))
+}
+
+/// FNV-1a of the seed text, ignoring ASCII case.
+@overflow(wrap)
+pub fn seed_from(text: [u8]) -> u32 {
+    let h: u32 = 2166136261
+    for i in 0..text.len() {
+        let b = text[i]
+        let c = if b >= 'a' && b <= 'z' { b - 32 } else { b }
+        h = (h ^ c.to_u32()) * 16777619
+    }
+    h
+}
