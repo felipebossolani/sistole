@@ -31,5 +31,14 @@ pub fn export_stage_palette(stage: u32) -> i32 { stage_course(stage).palette }
 @export("sis_stage_bpm")
 pub fn export_stage_bpm(stage: u32) -> i32 { stage_course(stage).bpm }
 
+@export("sis_points")
+pub fn export_points(kind: i32) -> i32 { points_for(kind) }
+
+@export("sis_points_clot")
+pub fn export_points_clot() -> i32 { POINTS_CLOT }
+
+@export("sis_points_per_life")
+pub fn export_points_per_life() -> i32 { POINTS_PER_LIFE }
+
 @export("sis_root")
 pub fn root() -> u32 { 1 }

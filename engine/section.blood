@@ -112,10 +112,9 @@ priv fn carve_open(mut s: Section, mut dice: Dice, difficulty: i32) {
     let r = GATE_START
     while r < RETURN_ROW {
         let end = min(r + 6 + dice.below(7), RETURN_ROW)
-        let half = 34 - difficulty + dice.below(29 - difficulty)
+        let half = OPEN_HALF - difficulty + dice.below(OPEN_HALF_SPREAD - difficulty)
         let center = CENTER + dice.around(CENTER - MARGIN - half)
-        // At most 5 px per 8 px row, so the ship can always follow the bend.
-        let bend = 5 * (end - r)
+        let bend = BEND_MAX * (end - r)
         let left = approach(s.left[r.to_u64()], center - half, bend)
         let right = approach(s.right[r.to_u64()], center + half, bend)
         carve_to(mut s, r, end, left, right)
@@ -125,11 +124,11 @@ priv fn carve_open(mut s: Section, mut dice: Dice, difficulty: i32) {
 
 /// Forked artery: two islands with a breather between them. All four edges meander together.
 priv fn carve_forked(mut s: Section, mut dice: Dice, difficulty: i32) {
-    let channel = 40 - difficulty
+    let channel = FORK_CHANNEL - difficulty
     for k in 0..2i32 {
         let start = 20 + k * 62
         let end = start + 38 + dice.below(10)
-        let island = 9 + dice.below(60 - channel)
+        let island = ISLAND_HALF + dice.below(60 - channel)
         let half = min(island + channel, CENTER - MARGIN)
         let slack = min(CENTER - MARGIN - half, 10)
         let offset = dice.around(slack)
@@ -199,29 +198,29 @@ priv fn parasite(y: i32, heading: i32, difficulty: i32) -> Body {
     let lo = -12 * Q
     let hi = (WIDTH + 12) * Q
     let x = if heading > 0 { lo } else { hi }
-    Body { kind: PARASITE, x, y, vx: heading * (380 + 16 * difficulty), lo, hi }
+    Body { kind: PARASITE, x, y, vx: heading * (PARASITE_SPEED + PARASITE_SPEED_PER_LEVEL * difficulty), lo, hi }
 }
 
 priv fn place_enemies(mut s: Section, mut dice: Dice, difficulty: i32) {
     for slot in 1..BODIES.to_i32() {
-        if s.bodies[slot.to_u64()].kind != NOTHING || dice.below(100) >= 30 + 3 * difficulty { continue }
+        if s.bodies[slot.to_u64()].kind != NOTHING || dice.below(100) >= ENEMY_CHANCE + ENEMY_CHANCE_PER_LEVEL * difficulty { continue }
         let y = SLOT_Y + slot * SLOT_STEP + dice.below(8)
         let heading = 1 - 2 * dice.below(2)
-        if difficulty >= 3 && dice.below(100) < 12 + difficulty {
+        if difficulty >= PARASITE_FROM_LEVEL && dice.below(100) < PARASITE_CHANCE + difficulty {
             s.bodies[slot.to_u64()] = parasite(y, heading, difficulty)
             continue
         }
-        let kind = if dice.below(100) < 55 { BACTERIUM } else { VIRUS }
+        let kind = if dice.below(100) < BACTERIUM_SHARE { BACTERIUM } else { VIRUS }
         let (left, right) = free_span(s, y, height_of(kind), dice.below(2))
         let lo = left + half_width(kind) + 1
         let hi = right - half_width(kind) - 1
         if hi < lo { continue }
-        let speed = if dice.below(100) >= 35 + 4 * difficulty || hi - lo < 8 {
+        let speed = if dice.below(100) >= MOVING_CHANCE + MOVING_CHANCE_PER_LEVEL * difficulty || hi - lo < 8 {
             0
         } else if kind == BACTERIUM {
-            40 + 4 * difficulty
+            BACTERIUM_SPEED + BACTERIUM_SPEED_PER_LEVEL * difficulty
         } else {
-            90 + 9 * difficulty
+            VIRUS_SPEED + VIRUS_SPEED_PER_LEVEL * difficulty
         }
         let x = lo + dice.below(hi - lo + 1)
         s.bodies[slot.to_u64()] = Body { kind, x: x * Q, y, vx: heading * speed, lo: lo * Q, hi: hi * Q }

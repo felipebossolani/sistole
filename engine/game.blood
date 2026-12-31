@@ -26,8 +26,6 @@ pub const EV_TANK_FULL: u32 = 1024
 
 const SHOTS: u64 = 4
 const BURSTS: u64 = 8
-const BURST_TICKS: i32 = 48
-const DEATH_TICKS: i32 = 70
 const SPAWN_Y: i32 = 24
 /// Pixels visible above the ship's tail.
 const VIEW_AHEAD: i32 = 180

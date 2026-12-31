@@ -1,6 +1,6 @@
 /// Everything the JS needs to draw one frame, already in screen coordinates.
 /// Layout: `FRAME_HEADER` numbers, 4 wall edges per scanline, then bodies (4 each: kind, x, y, vx),
-/// shots (3 each: x, y, strong) and bursts (4 each: kind, x, y, age). Counts are in the header.
+/// shots (3 each: x, y, strong) and bursts (4 each: kind, x, y, age out of 256). Counts are in the header.
 namespace sistole
 
 pub const FRAME_HEADER: u64 = 32
@@ -13,12 +13,12 @@ pub fn Game.frame(g: Game, mut out: [i32]) -> u32 {
     let header: [i32; 32] = [
         g.state, g.score, g.lives, g.oxygen,
         OXYGEN_MAX, OXYGEN_ALARM, g.pulse, BEAT,
-        if on_beat(g.pulse) { 1 } else { 0 }, current(g.pulse), g.bpm, g.index.to_i32(),
+        beat_wait(g.pulse), surge(g.pulse), g.bpm, g.index.to_i32(),
         (g.index - c.first).to_i32(), c.sections.to_i32(), g.clots, g.cause,
         g.x / Q, screen_y(g, g.y / Q), g.vx, g.speed,
         c.palette_at(g.index), c.name, c.mode, c.difficulty_at(g.index),
         screen_y(g, CLOT_Y), CLOT_HEIGHT, g.here.clot, g.here.clot_max,
-        g.y / Q, 0, 0, 0,
+        g.index.to_i32() * LENGTH + g.y / Q - SHIP_FROM_BOTTOM, 0, 0, 0,
     ]
     for i in 0..FRAME_HEADER { out[i] = header[i] }
     let k = FRAME_HEADER
@@ -59,7 +59,7 @@ pub fn Game.frame(g: Game, mut out: [i32]) -> u32 {
         out[k] = b.kind
         out[k + 1] = b.x
         out[k + 2] = screen_y(g, b.y)
-        out[k + 3] = b.age
+        out[k + 3] = b.age * 256 / BURST_TICKS
         k += 4
         bursts += 1
     }

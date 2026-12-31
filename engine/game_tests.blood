@@ -1,7 +1,7 @@
 namespace sistole
 
 /// Checksum of the scripted run, also expected from the WASM build.
-const GOLDEN: u32 = 1595434775
+const GOLDEN: u32 = 3012535899
 
 /// A game already in flight, on an empty gate-wide tube: tests add only what they need.
 priv fn lab() -> Game {

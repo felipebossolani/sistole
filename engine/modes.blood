@@ -63,9 +63,9 @@ pub fn daily_course(seed: u32) -> Course {
         first: 0
         sections: 0
         difficulty: 0
-        bpm: 66
-        sections_per_level: 2
-        bpm_per_section: 3
+        bpm: DAILY_BPM
+        sections_per_level: DAILY_SECTIONS_PER_LEVEL
+        bpm_per_section: DAILY_BPM_PER_SECTION
         palette: 0
         name: -1
     }
@@ -100,7 +100,7 @@ pub fn Course.bpm_at(c: Course, index: u32) -> i32 {
 }
 
 pub fn Course.palette_at(c: Course, index: u32) -> i32 {
-    if c.mode == CAMPAIGN { c.palette } else { (index / 4 % 5).to_i32() }
+    if c.mode == CAMPAIGN { c.palette } else { (index / DAILY_SECTIONS_PER_PALETTE % 5).to_i32() }
 }
 
 pub fn Course.section(c: Course, index: u32) -> Section {

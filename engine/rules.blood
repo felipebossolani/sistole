@@ -1,4 +1,4 @@
-/// Constants and pure rules, shared by both modes.
+/// Every gameplay tuning value, plus the pure rules shared by both modes.
 /// Coarse positions are logical pixels; speeds and fine positions are Q8 (256 = 1 px).
 namespace sistole
 
@@ -28,6 +28,17 @@ pub const BEAT: i32 = 3600
 pub const SYSTOLE_PEAK: i32 = 600
 pub const SYSTOLE_END: i32 = 1500
 pub const BPM_MAX: i32 = 150
+/// Q8 current at rest, and what the peak of the systole adds to it.
+pub const CURRENT_REST: i32 = 208
+pub const CURRENT_SURGE: i32 = 240
+/// Strong shots are available from just before the beat until a quarter past it.
+pub const WINDOW_OPENS: i32 = 3300
+pub const WINDOW_CLOSES: i32 = 900
+
+pub const DAILY_BPM: i32 = 66
+pub const DAILY_BPM_PER_SECTION: i32 = 3
+pub const DAILY_SECTIONS_PER_LEVEL: u32 = 2
+pub const DAILY_SECTIONS_PER_PALETTE: u32 = 4
 
 pub const LIVES_START: i32 = 3
 pub const LIVES_MAX: i32 = 9
@@ -40,7 +51,33 @@ pub const SHOT_HEIGHT: i32 = 5
 pub const RELOAD_TAP: i32 = 7
 pub const RELOAD_HELD: i32 = 18
 
+pub const DEATH_TICKS: i32 = 70
+pub const BURST_TICKS: i32 = 48
+
 pub const DIFFICULTY_MAX: i32 = 15
+
+// Artery shape, in pixels. Widths shrink by 1 px per difficulty level.
+pub const OPEN_HALF: i32 = 34
+pub const OPEN_HALF_SPREAD: i32 = 29
+pub const FORK_CHANNEL: i32 = 40
+pub const ISLAND_HALF: i32 = 9
+/// Steepest wall, in pixels per 8 px row. The ship must be able to follow it.
+pub const BEND_MAX: i32 = 5
+
+// Enemies. Chances are percentages; speeds are Q8 pixels per tick.
+pub const ENEMY_CHANCE: i32 = 30
+pub const ENEMY_CHANCE_PER_LEVEL: i32 = 3
+pub const PARASITE_FROM_LEVEL: i32 = 3
+pub const PARASITE_CHANCE: i32 = 12
+pub const BACTERIUM_SHARE: i32 = 55
+pub const MOVING_CHANCE: i32 = 35
+pub const MOVING_CHANCE_PER_LEVEL: i32 = 4
+pub const BACTERIUM_SPEED: i32 = 40
+pub const BACTERIUM_SPEED_PER_LEVEL: i32 = 4
+pub const VIRUS_SPEED: i32 = 90
+pub const VIRUS_SPEED_PER_LEVEL: i32 = 9
+pub const PARASITE_SPEED: i32 = 380
+pub const PARASITE_SPEED_PER_LEVEL: i32 = 16
 
 pub const NOTHING: i32 = 0
 pub const BACTERIUM: i32 = 1
@@ -97,16 +134,24 @@ pub fn next_pulse(pulse: i32, bpm: i32) -> i32 {
 /// Q8 current multiplier: surges in systole, eases in diastole, averages close to 1.
 pub fn current(pulse: i32) -> i32 {
     if pulse < SYSTOLE_PEAK {
-        208 + pulse * 240 / SYSTOLE_PEAK
+        CURRENT_REST + pulse * CURRENT_SURGE / SYSTOLE_PEAK
     } else if pulse < SYSTOLE_END {
-        208 + (SYSTOLE_END - pulse) * 240 / (SYSTOLE_END - SYSTOLE_PEAK)
+        CURRENT_REST + (SYSTOLE_END - pulse) * CURRENT_SURGE / (SYSTOLE_END - SYSTOLE_PEAK)
     } else {
-        208
+        CURRENT_REST
     }
 }
 
 /// Window for a strong shot: a third of the cycle, opening slightly before the beat.
-pub fn on_beat(pulse: i32) -> bool { pulse >= 3300 || pulse < 900 }
+pub fn on_beat(pulse: i32) -> bool { pulse >= WINDOW_OPENS || pulse < WINDOW_CLOSES }
+
+/// How far away the window is: 256 right after it closes, 0 while it is open.
+pub fn beat_wait(pulse: i32) -> i32 {
+    if on_beat(pulse) { 0 } else { (WINDOW_OPENS - pulse) * 256 / (WINDOW_OPENS - WINDOW_CLOSES) }
+}
+
+/// Strength of the systole, from 0 at rest to 256 at its peak.
+pub fn surge(pulse: i32) -> i32 { (current(pulse) - CURRENT_REST) * 256 / CURRENT_SURGE }
 
 /// Q8 pixels travelled in one tick.
 pub fn travel(speed: i32, pulse: i32) -> i32 { speed * current(pulse) / Q }

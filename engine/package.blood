@@ -18,6 +18,9 @@ Package {
             "sis_stage_count"
             "sis_stage_palette"
             "sis_stage_bpm"
+            "sis_points"
+            "sis_points_clot"
+            "sis_points_per_life"
         ]
     }
 }
