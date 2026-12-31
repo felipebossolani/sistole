@@ -1,0 +1,23 @@
+/// Sístole engine: deterministic, integer-only simulation with no host capabilities.
+Package {
+    name: "sistole"
+    version: "0.1.0"
+    toolchain: "0.0.28"
+    entry: "sistole.root"
+    caps: []
+    ffi: Ffi {
+        symbols: [
+            "sis_root"
+            "sis_game_size"
+            "sis_frame_len"
+            "sis_seed"
+            "sis_new_daily"
+            "sis_new_campaign"
+            "sis_step"
+            "sis_frame"
+            "sis_stage_count"
+            "sis_stage_palette"
+            "sis_stage_bpm"
+        ]
+    }
+}

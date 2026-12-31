@@ -1,0 +1,130 @@
+/// Constants and pure rules, shared by both modes.
+/// Coarse positions are logical pixels; speeds and fine positions are Q8 (256 = 1 px).
+namespace sistole
+
+pub const WIDTH: i32 = 160
+pub const HEIGHT: i32 = 224
+pub const Q: i32 = 256
+
+/// Pixels between the ship's tail and the bottom of the screen.
+pub const SHIP_FROM_BOTTOM: i32 = 44
+pub const SHIP_HALF: i32 = 4
+pub const SHIP_HEIGHT: i32 = 10
+pub const SHIP_VX: i32 = 448
+pub const SHIP_AX: i32 = 96
+
+pub const SPEED_BRAKE: i32 = 154
+pub const SPEED_CRUISE: i32 = 282
+pub const SPEED_FAST: i32 = 512
+pub const SPEED_EASE: i32 = 8
+
+/// A full tank lasts 30 s at any speed.
+pub const OXYGEN_MAX: i32 = 1800
+pub const OXYGEN_ALARM: i32 = 450
+pub const OXYGEN_REFILL: i32 = 30
+
+/// One heartbeat: every tick adds the bpm, and 60 ticks x 60 s make 3600.
+pub const BEAT: i32 = 3600
+pub const SYSTOLE_PEAK: i32 = 600
+pub const SYSTOLE_END: i32 = 1500
+pub const BPM_MAX: i32 = 150
+
+pub const LIVES_START: i32 = 3
+pub const LIVES_MAX: i32 = 9
+pub const POINTS_PER_LIFE: i32 = 10000
+pub const POINTS_CLOT: i32 = 500
+
+pub const SHOT_SPEED: i32 = 1280
+pub const SHOT_HEIGHT: i32 = 5
+/// Minimum ticks between shots, for a fresh press and for a held button.
+pub const RELOAD_TAP: i32 = 7
+pub const RELOAD_HELD: i32 = 18
+
+pub const DIFFICULTY_MAX: i32 = 15
+
+pub const NOTHING: i32 = 0
+pub const BACTERIUM: i32 = 1
+pub const VIRUS: i32 = 2
+pub const PARASITE: i32 = 3
+pub const RED_CELL: i32 = 4
+
+pub const INPUT_LEFT: u32 = 1
+pub const INPUT_RIGHT: u32 = 2
+pub const INPUT_FAST: u32 = 4
+pub const INPUT_BRAKE: u32 = 8
+pub const INPUT_FIRE: u32 = 16
+
+pub fn min(a: i32, b: i32) -> i32 { if a < b { a } else { b } }
+pub fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
+
+/// Moves `v` toward `target` by at most `step`.
+pub fn approach(v: i32, target: i32, step: i32) -> i32 {
+    if v < target { min(v + step, target) } else { max(v - step, target) }
+}
+
+pub fn points_for(kind: i32) -> i32 {
+    match kind {
+        1 => 30,
+        2 => 60,
+        3 => 100,
+        4 => 80,
+        _ => 0,
+    }
+}
+
+pub fn half_width(kind: i32) -> i32 {
+    match kind {
+        1 => 8,
+        2 => 5,
+        _ => 7,
+    }
+}
+
+pub fn height_of(kind: i32) -> i32 {
+    match kind {
+        1 => 8,
+        2 => 10,
+        3 => 6,
+        _ => 26,
+    }
+}
+
+pub fn next_pulse(pulse: i32, bpm: i32) -> i32 {
+    let p = pulse + bpm
+    if p >= BEAT { p - BEAT } else { p }
+}
+
+/// Q8 current multiplier: surges in systole, eases in diastole, averages close to 1.
+pub fn current(pulse: i32) -> i32 {
+    if pulse < SYSTOLE_PEAK {
+        208 + pulse * 240 / SYSTOLE_PEAK
+    } else if pulse < SYSTOLE_END {
+        208 + (SYSTOLE_END - pulse) * 240 / (SYSTOLE_END - SYSTOLE_PEAK)
+    } else {
+        208
+    }
+}
+
+/// Window for a strong shot: a third of the cycle, opening slightly before the beat.
+pub fn on_beat(pulse: i32) -> bool { pulse >= 3300 || pulse < 900 }
+
+/// Q8 pixels travelled in one tick.
+pub fn travel(speed: i32, pulse: i32) -> i32 { speed * current(pulse) / Q }
+
+pub fn target_speed(input: u32) -> i32 {
+    if input & INPUT_BRAKE != 0 {
+        SPEED_BRAKE
+    } else if input & INPUT_FAST != 0 {
+        SPEED_FAST
+    } else {
+        SPEED_CRUISE
+    }
+}
+
+/// Oxygen after one tick. The drain ignores speed.
+pub fn breathe(oxygen: i32, refilling: bool) -> i32 {
+    min(OXYGEN_MAX, oxygen - 1 + (if refilling { OXYGEN_REFILL } else { 0 }))
+}
+
+pub fn clot_health(difficulty: i32) -> i32 { 4 + difficulty / 4 }
+pub fn red_cells_per_section(difficulty: i32) -> i32 { 4 - difficulty / 5 }
