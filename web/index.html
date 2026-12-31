@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sístole: fly the pulse</title>
+  <meta name="description" content="Pilot a nanoship up an artery to the heart. A free browser game where the current beats, and so does your aim.">
+  <meta name="author" content="Felipe Bossolani">
+  <meta name="theme-color" content="#0b0306">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sístole">
+  <meta property="og:title" content="Sístole: fly the pulse">
+  <meta property="og:description" content="Pilot a nanoship up an artery to the heart. A free browser game where the current beats, and so does your aim.">
+  <meta property="og:url" content="https://felipebossolani.github.io/sistole/">
+  <meta property="og:image" content="https://felipebossolani.github.io/sistole/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A white nanoship flies up a dark red artery toward a clot. Sístole, by @felipebossolani.">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="pt_BR">
+  <meta property="og:locale:alternate" content="es_ES">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@felipebossolani">
+  <meta name="twitter:creator" content="@felipebossolani">
+  <meta name="twitter:title" content="Sístole: fly the pulse">
+  <meta name="twitter:description" content="Pilot a nanoship up an artery to the heart. A free browser game where the current beats, and so does your aim.">
+  <meta name="twitter:image" content="https://felipebossolani.github.io/sistole/card.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <svg class="sr" aria-hidden="true" focusable="false">
+    <symbol id="icon-x" viewBox="0 0 24 24"><path fill="currentColor" d="M18.24 2.25h3.31l-7.23 8.26L22.83 21.75h-6.66l-5.22-6.82-5.97 6.82H1.67l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/></symbol>
+    <symbol id="icon-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.09 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.35.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
+  </svg>
+
+  <main id="app" data-view="home">
+    <header id="hud" hidden>
+      <div class="hud-row">
+        <p class="hud-score"><span class="sr" data-i18n="hud.score"></span><output id="hud-score">0</output></p>
+        <p class="hud-lives"><span class="sr" data-i18n="hud.lives"></span><svg viewBox="0 0 11 11" aria-hidden="true"><path fill="currentColor" d="M5 0h1v2h1v3h1v1h2v1h1v3h-1V8H8v3H3V8H1v2H0V7h1V6h2V5h1V2h1z"/></svg><output id="hud-lives">3</output></p>
+        <p class="hud-pulse"><svg id="hud-heart" viewBox="0 0 11 10" aria-hidden="true"><path fill="currentColor" d="M1 1h1V0h2v1h1v1h1V1h1V0h2v1h1v1h1v3h-1v1H9v1H8v1H7v1H6v1H5V9H4V8H3V7H2V6H1V5H0V2h1z"/></svg><span id="hud-bpm"></span></p>
+        <button id="hud-pause" class="icon-button" type="button" data-i18n-aria="hud.pause"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M2 1h3v10H2zM7 1h3v10H7z"/></svg></button>
+      </div>
+      <div class="hud-row hud-low">
+      <div class="hud-oxygen" id="hud-oxygen" role="meter" aria-valuemin="0" aria-valuemax="100" data-i18n-aria="hud.oxygen">
+        <span id="hud-oxygen-label"></span>
+        <span class="tank"><span id="hud-oxygen-fill"></span></span>
+      </div>
+      <p id="hud-section"></p>
+      </div>
+    </header>
+
+    <div id="view">
+      <canvas id="screen" width="160" height="224" role="img" data-i18n-aria="game.canvas"></canvas>
+      <p id="prompt" hidden></p>
+    </div>
+
+    <div id="pad" hidden>
+      <div class="pad-group">
+        <button type="button" data-input="1" data-i18n-aria="pad.left"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M8 1v10L2 6z"/></svg></button>
+        <button type="button" data-input="2" data-i18n-aria="pad.right"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M4 1v10l6-5z"/></svg></button>
+      </div>
+      <div class="pad-group pad-throttle">
+        <button type="button" data-input="4" data-i18n-aria="pad.fast"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M1 8h10L6 2z"/></svg></button>
+        <button type="button" data-input="8" data-i18n-aria="pad.brake"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M1 4h10L6 10z"/></svg></button>
+      </div>
+      <div class="pad-group">
+        <button type="button" class="pad-fire" data-input="16" data-i18n-aria="pad.fire"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M5 0h2v5H5zM5 7h2v5H5z"/></svg></button>
+      </div>
+    </div>
+
+    <section class="screen" data-screen="home">
+      <h1><canvas class="logo" width="82" height="22" aria-hidden="true"></canvas><span class="sr">Sístole</span></h1>
+      <p class="tagline" data-i18n="home.tagline"></p>
+      <div class="menu">
+        <button type="button" class="primary" id="play-daily"><strong data-i18n="home.daily"></strong><small id="daily-sub"></small></button>
+        <button type="button" id="open-campaign"><strong data-i18n="home.campaign"></strong><small id="campaign-sub"></small></button>
+        <div class="menu-row">
+          <button type="button" data-open="howto" data-i18n="home.howto"></button>
+          <button type="button" data-open="about" data-i18n="home.about"></button>
+        </div>
+        <button type="button" class="quiet" data-sound></button>
+        <a class="quiet" id="play-today" hidden data-i18n="home.today"></a>
+      </div>
+      <p id="home-best" class="note"></p>
+      <div class="langs" role="group" data-i18n-aria="lang.label"></div>
+      <footer class="credits"></footer>
+    </section>
+
+    <section class="screen" data-screen="campaign" hidden>
+      <h2 data-i18n="campaign.title"></h2>
+      <div id="stages"></div>
+      <button type="button" data-open="home" data-i18n="nav.back"></button>
+    </section>
+
+    <section class="screen" data-screen="howto" hidden>
+      <h2 data-i18n="howto.title"></h2>
+      <ul class="howto">
+        <li><canvas class="sprite" data-sprite="ship"></canvas><p data-i18n="howto.move"></p></li>
+        <li><canvas class="sprite" data-sprite="redCell"></canvas><p><span data-i18n="howto.oxygen"></span> <span data-i18n="howto.risk"></span></p></li>
+        <li><canvas class="sprite" data-sprite="brackets"></canvas><p data-i18n="howto.pulse"></p></li>
+        <li><canvas class="sprite" data-sprite="clot"></canvas><p data-i18n="howto.clot"></p></li>
+        <li><canvas class="sprite" data-sprite="virus"></canvas><p id="howto-lives"></p></li>
+      </ul>
+      <h3 data-i18n="howto.points"></h3>
+      <dl class="points">
+        <div><dt><canvas class="sprite" data-sprite="bacterium"></canvas><span data-i18n="howto.bacterium"></span></dt><dd data-points="bacterium"></dd></div>
+        <div><dt><canvas class="sprite" data-sprite="virus"></canvas><span data-i18n="howto.virus"></span></dt><dd data-points="virus"></dd></div>
+        <div><dt><canvas class="sprite" data-sprite="redCell"></canvas><span data-i18n="howto.redCell"></span></dt><dd data-points="redCell"></dd></div>
+        <div><dt><canvas class="sprite" data-sprite="parasite"></canvas><span data-i18n="howto.parasite"></span></dt><dd data-points="parasite"></dd></div>
+        <div><dt><canvas class="sprite" data-sprite="clot"></canvas><span data-i18n="howto.clotName"></span></dt><dd data-points="clot"></dd></div>
+      </dl>
+      <button type="button" data-open="home" data-i18n="nav.back"></button>
+    </section>
+
+    <section class="screen" data-screen="about" hidden>
+      <h2 data-i18n="about.title"></h2>
+      <p data-i18n="about.blood"></p>
+      <p><a class="link" href="https://github.com/anomalyco/blood" target="_blank" rel="noopener" data-i18n="about.bloodLink"></a></p>
+      <p data-i18n="about.inspired"></p>
+      <p data-i18n="about.original"></p>
+      <footer class="credits"></footer>
+      <button type="button" data-open="home" data-i18n="nav.back"></button>
+    </section>
+
+    <section class="screen" data-screen="pause" hidden>
+      <h2 data-i18n="pause.title"></h2>
+      <div class="menu">
+        <button type="button" class="primary" id="resume" data-i18n="pause.resume"></button>
+        <button type="button" data-restart data-i18n="pause.restart"></button>
+        <button type="button" data-quit data-i18n="pause.quit"></button>
+        <button type="button" class="quiet" data-sound></button>
+      </div>
+      <div class="langs" role="group" data-i18n-aria="lang.label"></div>
+    </section>
+
+    <section class="screen" data-screen="over" hidden>
+      <h2 data-i18n="over.title"></h2>
+      <p id="over-cause"></p>
+      <dl class="results">
+        <div><dt data-i18n="over.score"></dt><dd id="over-score"></dd></div>
+        <div><dt data-i18n="over.clots"></dt><dd id="over-clots"></dd></div>
+        <div><dt data-i18n="over.best"></dt><dd id="over-best"></dd></div>
+        <div id="over-seed-row"><dt data-i18n="over.seed"></dt><dd id="over-seed"></dd></div>
+      </dl>
+      <p id="over-new" class="note" data-i18n="over.newBest" hidden></p>
+      <div class="menu">
+        <button type="button" class="primary" data-restart data-i18n="over.again"></button>
+        <button type="button" id="share" data-i18n="share.button"></button>
+        <button type="button" data-quit data-i18n="over.menu"></button>
+      </div>
+      <p id="share-status" class="note" role="status"></p>
+      <footer class="credits"></footer>
+    </section>
+
+    <section class="screen" data-screen="clear" hidden>
+      <h2 id="clear-title"></h2>
+      <p id="clear-text"></p>
+      <dl class="results">
+        <div><dt data-i18n="over.score"></dt><dd id="clear-score"></dd></div>
+        <div><dt data-i18n="over.best"></dt><dd id="clear-best"></dd></div>
+      </dl>
+      <div class="menu">
+        <button type="button" class="primary" id="next-stage" data-i18n="clear.next"></button>
+        <button type="button" data-restart data-i18n="over.again"></button>
+        <button type="button" data-quit data-i18n="over.menu"></button>
+      </div>
+    </section>
+
+    <section class="screen" data-screen="error" hidden>
+      <p data-i18n="error.load"></p>
+    </section>
+
+    <p id="live" class="sr" aria-live="polite"></p>
+  </main>
+</body>
+</html>
