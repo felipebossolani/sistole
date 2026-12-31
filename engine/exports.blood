@@ -1,0 +1,35 @@
+/// The JS boundary. Only numbers cross it: the JS owns the game's memory and lends it on each call.
+namespace sistole
+
+@export("sis_game_size")
+pub fn export_game_size() -> u32 { std.mem.size_of<Game>().to_u32() }
+
+@export("sis_frame_len")
+pub fn export_frame_len() -> u32 { FRAME_LEN.to_u32() }
+
+@export("sis_seed")
+pub fn export_seed(text: [u8]) -> u32 { seed_from(text) }
+
+@export("sis_new_daily")
+pub fn export_new_daily(mut g: Game, seed: u32) { g = Game.new(daily_course(seed)) }
+
+@export("sis_new_campaign")
+pub fn export_new_campaign(mut g: Game, stage: u32) { g = Game.new(stage_course(stage)) }
+
+@export("sis_step")
+pub fn export_step(mut g: Game, input: u32) -> u32 { g.step(input) }
+
+@export("sis_frame")
+pub fn export_frame(g: Game, mut out: [i32]) -> u32 { g.frame(mut out) }
+
+@export("sis_stage_count")
+pub fn export_stage_count() -> u32 { STAGE_COUNT }
+
+@export("sis_stage_palette")
+pub fn export_stage_palette(stage: u32) -> i32 { stage_course(stage).palette }
+
+@export("sis_stage_bpm")
+pub fn export_stage_bpm(stage: u32) -> i32 { stage_course(stage).bpm }
+
+@export("sis_root")
+pub fn root() -> u32 { 1 }
