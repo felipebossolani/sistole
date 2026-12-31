@@ -1,0 +1,61 @@
+name: Test and publish
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BLOOD: /opt/blood/blood
+      BLOOD_CC: /usr/lib/llvm-18/bin/clang
+      BLOOD_WASM_LD: /usr/lib/llvm-18/bin/wasm-ld
+      BLOOD_VERSION: 0.0.28
+      BLOOD_SHA256: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Clang and wasm-ld
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq clang-18 lld-18
+      - name: Install Blood
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/blood.tar.gz" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
+          sudo install -d -o "$USER" /opt/blood
+          tar -xzf "$RUNNER_TEMP/blood.tar.gz" -C /opt/blood
+      - name: Test the engine
+        working-directory: engine
+        run: $BLOOD test --release --timeout 300
+      - name: Build
+        run: sh scripts/build.sh
+      - name: Test the page
+        run: node --test tests/*.test.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
