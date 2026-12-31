@@ -43,6 +43,8 @@ jobs:
         run: sh scripts/build.sh
       - name: Test the page
         run: node --test tests/*.test.mjs
+      - name: Ship the licenses with the game
+        run: cp LICENSE THIRD-PARTY-NOTICES.md web/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

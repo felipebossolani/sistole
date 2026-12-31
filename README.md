@@ -54,4 +54,4 @@ Inspired by River Raid, designed by Carol Shaw (1982). Not affiliated with Activ
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): use, change and share it freely, as long as it is not for commercial purposes. Keep the copyright notice.
+[MIT](LICENSE). Third-party items are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

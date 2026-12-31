@@ -54,4 +54,4 @@ Inspirado em River Raid, de Carol Shaw (1982). Sem afiliação com a Activision.
 
 ## Licença
 
-[PolyForm Noncommercial 1.0.0](LICENSE.md): use, modifique e compartilhe à vontade, desde que sem fins comerciais. Mantenha o aviso de copyright.
+[MIT](LICENSE). Os itens de terceiros estão em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

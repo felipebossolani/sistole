@@ -16,7 +16,7 @@ Choices made without asking, each easy to reverse. Newest last.
 | `web/game.wasm` is not in git | It is a build product | Remove it from `.gitignore` |
 | Link previews point to `https://felipebossolani.github.io/sistole/` | They need an absolute URL, and this is where GitHub Pages serves the game | `web/index.html` |
 | Link previews are in English for every language | Crawlers do not run JavaScript, so `?lang=` cannot change them on a static site | Generate one HTML file per language |
-| PolyForm Noncommercial 1.0.0 | The owner asked for reuse without commercial purposes, and this license is written for software | Replace `LICENSE.md` |
+| MIT license, with third-party notices in their own file | The owner chose it; it replaced PolyForm Noncommercial | Replace `LICENSE` |
 | Every push to `main` is tested, then published by GitHub Actions | `game.wasm` is not in git, so it must be built somewhere | `.github/workflows/pages.yml` |
 | Stages 2 and 4 were inferred as "enemies, oxygen, scoring and clots" and "campaign" | The part of the brief listing them never arrived | Compare with the original list |
 | Stages 1 to 4 were built and pushed together, not one by one | The engine was already complete when the stage-by-stage rule arrived, and both modes share all of its rules | Nothing to undo |
