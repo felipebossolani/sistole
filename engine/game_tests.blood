@@ -1,0 +1,262 @@
+namespace sistole
+
+/// Checksum of the scripted run, also expected from the WASM build.
+const GOLDEN: u32 = 1595434775
+
+/// A game already in flight, on an empty gate-wide tube: tests add only what they need.
+priv fn lab() -> Game {
+    let g = Game.new(daily_course(1))
+    g.here = empty_section()
+    g.ahead = empty_section()
+    g.state = PLAYING
+    g
+}
+
+priv fn put(mut g: Game, kind: i32, x: i32, y: i32) {
+    g.here.bodies[0] = Body { kind, x: x * Q, y, vx: 0, lo: x * Q, hi: x * Q }
+}
+
+priv fn hold(mut g: Game, input: u32, ticks: i32) -> u32 {
+    let ev: u32 = 0
+    for _ in 0..ticks { ev = ev | g.step(input) }
+    ev
+}
+
+priv fn checksum(g: Game, h0: u32) -> u32 {
+    let out: [i32; 1500] = [0; 1500]
+    let n = g.frame(mut out).to_u64()
+    let h = h0
+    for i in 0..n { h = (h ^ out[i].cast_unsigned()).wrapping_mul(16777619) }
+    h
+}
+
+/// The same script runs against the WASM build in `tests/engine.test.mjs`.
+priv fn scripted_run(course: Course, ticks: u32) -> u32 {
+    let g = Game.new(course)
+    let h: u32 = 2166136261
+    let noise: u32 = 1
+    for t in 0..ticks {
+        if t % 16 == 0 { noise = noise.wrapping_mul(1664525).wrapping_add(1013904223) }
+        let ev = g.step((noise >> 24) & 31)
+        h = (h ^ ev).wrapping_mul(16777619)
+        if t % 32 == 0 { h = checksum(g, h) }
+    }
+    h
+}
+
+test "Should_EndInTheSameState_When_SeedAndInputsRepeat" (seed: u64) {
+    let c = daily_course(seed.to_u32())
+    assert scripted_run(c, 6000) == scripted_run(c, 6000)
+}
+
+test "Should_Differ_When_SeedChanges" {
+    assert scripted_run(daily_course(1), 2000) != scripted_run(daily_course(2), 2000)
+}
+
+test "Should_MatchTheGoldenRun_When_BuiltForAnyTarget" {
+    let got = scripted_run(daily_course(seed_from(std.bytes.of_str("20261231"))), 6000)
+    assert got == GOLDEN
+}
+
+test "Should_DrainOxygenAtTheSameRate_When_SpeedChanges" {
+    let slow = lab()
+    let fast = lab()
+    let _ = hold(mut slow, INPUT_BRAKE, 200)
+    let _ = hold(mut fast, INPUT_FAST, 200)
+    assert slow.oxygen == OXYGEN_MAX - 200
+    assert fast.oxygen == slow.oxygen
+    assert fast.y > slow.y
+}
+
+test "Should_RefillMore_When_CrossingARedCellSlowly" {
+    let gained: [i32; 3] = [0; 3]
+    let inputs: [u32; 3] = [INPUT_BRAKE, 0, INPUT_FAST]
+    for i in 0..3u64 {
+        let g = lab()
+        put(mut g, RED_CELL, 80, 200)
+        g.oxygen = 500
+        while g.y / Q < 240 { let _ = g.step(inputs[i]) }
+        gained[i] = g.oxygen
+    }
+    assert gained[0] > gained[1] && gained[1] > gained[2] && gained[2] > 500
+}
+
+test "Should_RefillAndScore_When_ShootingARedCellFromInside" {
+    let g = lab()
+    put(mut g, RED_CELL, 80, 60)
+    g.oxygen = 500
+    while g.y / Q < 62 { let _ = g.step(0) }
+    let filled = g.oxygen
+    let ev = g.step(INPUT_FIRE)
+    assert filled > 500
+    assert ev & EV_RED_CELL != 0
+    assert g.score == 80 && g.here.bodies[0].kind == NOTHING
+}
+
+test "Should_AwardPointsPerKind_When_Shot" {
+    for (kind, points) in [(BACTERIUM, 30i32), (VIRUS, 60i32), (RED_CELL, 80i32), (PARASITE, 100i32)] {
+        let g = lab()
+        put(mut g, kind, 80, 120)
+        let _ = hold(mut g, INPUT_FIRE, 20)
+        assert g.score == points
+    }
+}
+
+test "Should_DoubleClotDamage_When_FiredOnTheBeat" {
+    for (pulse, damage) in [(0i32, 2i32), (2000i32, 1i32)] {
+        let g = lab()
+        g.here.clot = 6
+        g.y = 1180 * Q
+        g.pulse = pulse
+        let _ = g.step(INPUT_FIRE)
+        let _ = hold(mut g, 0, 12)
+        assert g.here.clot == 6 - damage
+    }
+}
+
+test "Should_SaveCheckpointAndScore500_When_ClotBreaks" {
+    let g = lab()
+    g.here.clot = 1
+    g.y = 1180 * Q
+    let ev = hold(mut g, INPUT_FIRE, 10)
+    assert ev & EV_CLOT_BROKEN != 0
+    assert g.score == 500 && g.clots == 1 && g.checkpoint == g.index + 1
+}
+
+test "Should_LoseALife_When_HittingWallEnemyClotOrRunningOut" {
+    let wall = lab()
+    let _ = hold(mut wall, INPUT_LEFT, 40)
+    assert wall.state == DYING && wall.cause == DEATH_WALL
+    let enemy = lab()
+    put(mut enemy, BACTERIUM, 80, 60)
+    let _ = hold(mut enemy, 0, 60)
+    assert enemy.state == DYING && enemy.cause == DEATH_ENEMY
+    let clot = lab()
+    clot.here.clot = 4
+    clot.y = 1200 * Q
+    let _ = hold(mut clot, 0, 40)
+    assert clot.state == DYING && clot.cause == DEATH_CLOT
+    let dry = lab()
+    dry.oxygen = 5
+    let _ = hold(mut dry, 0, 6)
+    assert dry.state == DYING && dry.cause == DEATH_OXYGEN
+    let _ = hold(mut dry, 0, DEATH_TICKS)
+    assert dry.state == READY && dry.lives == LIVES_START - 1 && dry.oxygen == OXYGEN_MAX
+}
+
+test "Should_EndTheGame_When_AllFourLivesAreSpent" {
+    let g = Game.new(daily_course(3))
+    for life in 0..4i32 {
+        assert g.state == READY && g.lives == LIVES_START - life
+        let _ = g.step(0)
+        let _ = g.step(INPUT_FIRE)
+        g.oxygen = 1
+        let _ = hold(mut g, 0, DEATH_TICKS + 1)
+    }
+    assert g.state == OVER
+}
+
+test "Should_GrantALifeEvery10000_When_UnderNineReserves" {
+    let g = lab()
+    g.score = 9990
+    assert add_score(mut g, 30) == EV_EXTRA_LIFE && g.lives == 4
+    assert add_score(mut g, 30) == 0
+    g.lives = LIVES_MAX
+    g.score = 19990
+    assert add_score(mut g, 30) == 0 && g.lives == LIVES_MAX
+}
+
+test "Should_KeepAverageSpeed_When_BpmChanges" {
+    for bpm in [60i32, 100, BPM_MAX] {
+        let pulse: i32 = 0
+        let y: i32 = 0
+        for _ in 0..3600i32 {
+            pulse = next_pulse(pulse, bpm)
+            y += travel(SPEED_CRUISE, pulse)
+        }
+        assert y / 3600 > SPEED_CRUISE * 97 / 100 && y / 3600 < SPEED_CRUISE * 103 / 100
+    }
+}
+
+test "Should_RaiseBpmAndDifficulty_When_DailyRiverGoesOn" {
+    let c = daily_course(9)
+    for i in 1..200u32 {
+        assert c.bpm_at(i) >= c.bpm_at(i - 1) && c.difficulty_at(i) >= c.difficulty_at(i - 1)
+    }
+    assert c.bpm_at(200) == BPM_MAX && c.difficulty_at(200) == DIFFICULTY_MAX
+}
+
+test "Should_IgnoreCase_When_HashingASeed" {
+    assert seed_from(std.bytes.of_str("abc9")) == seed_from(std.bytes.of_str("ABC9"))
+    assert seed_from(std.bytes.of_str("abc9")) != seed_from(std.bytes.of_str("abc8"))
+}
+
+// ── An autopilot plays the real engine, enemies included ───────────────────────────────────────
+
+/// Fires unless the next thing in line is a red cell.
+priv fn trigger(g: Game) -> u32 {
+    let y = g.y / Q
+    let x = g.x / Q
+    let k = if body_hit(g.here, x, y, y + 200) is .Some(i) { g.here.bodies[i].kind } else if body_hit(g.ahead, x, y - LENGTH, y - LENGTH + 200) is .Some(i) { g.ahead.bodies[i].kind } else { NOTHING }
+    if k == RED_CELL { 0 } else { INPUT_FIRE }
+}
+
+/// How far the ship is from the next red cell, sideways, when it needs one.
+priv fn thirst(g: Game) -> i32 {
+    if g.oxygen > 1300 { return 0 }
+    let y = g.y / Q
+    let nearest = 400i32
+    let away: i32 = 0
+    for i in 0..BODIES {
+        for (b, base) in [(g.here.bodies[i], 0i32), (g.ahead.bodies[i], LENGTH)] {
+            let dy = b.y + base + 20 - y
+            if b.kind == RED_CELL && dy > 0 && dy < nearest {
+                nearest = dy
+                away = (g.x / Q - b.x / Q).abs()
+            }
+        }
+    }
+    away
+}
+
+priv fn autopilot(g: Game) -> u32 {
+    if g.state == READY { return if g.input == 0 { INPUT_FIRE } else { 0 } }
+    let best: u32 = 0
+    let best_value = std.i32.MIN
+    for throttle in [INPUT_BRAKE, 0u32] {
+        for side in [0u32, INPUT_LEFT, INPUT_RIGHT] {
+            for turn in [6i32, 18, 34] {
+                let sim = g
+                let alive: i32 = 0
+                for t in 0..70i32 {
+                    let steer: u32 = if t < turn { side } else { 0 }
+                    let _ = sim.step(throttle | steer | trigger(sim))
+                    if sim.state == DYING { break }
+                    alive += 1
+                }
+                let value = alive * 1000 + sim.oxygen * 2 - thirst(sim) * 8 + (sim.y / Q + sim.index.to_i32() * LENGTH - g.y / Q - g.index.to_i32() * LENGTH)
+                if value > best_value {
+                    best_value = value
+                    best = throttle | side
+                }
+            }
+        }
+    }
+    best
+}
+
+@timeout(ms: 600000)
+test "Should_BeWinnableByAnAutopilot_When_PlayingEachCampaignStage" {
+    for n in 0..STAGE_COUNT {
+        let g = Game.new(stage_course(n))
+        let plan: u32 = 0
+        let ticks: i32 = 0
+        while g.state != WON && g.state != OVER && ticks < 40000 {
+            if ticks % 4 == 0 || g.state != PLAYING { plan = autopilot(g) }
+            let _ = g.step(if g.state == PLAYING { plan | trigger(g) } else { plan })
+            ticks += 1
+        }
+        if g.state != WON { let _ = dbg("stage=$n state=${g.state} cause=${g.cause} clots=${g.clots} y=${g.y / Q} ticks=$ticks") }
+        assert g.state == WON
+    }
+}

@@ -1,0 +1,375 @@
+/// Game state and the fixed 60 Hz step.
+namespace sistole
+
+pub const READY: i32 = 0
+pub const PLAYING: i32 = 1
+pub const DYING: i32 = 2
+pub const OVER: i32 = 3
+pub const WON: i32 = 4
+
+pub const DEATH_WALL: i32 = 1
+pub const DEATH_ENEMY: i32 = 2
+pub const DEATH_OXYGEN: i32 = 3
+pub const DEATH_CLOT: i32 = 4
+
+pub const EV_SHOT: u32 = 1
+pub const EV_STRONG_SHOT: u32 = 2
+pub const EV_CLOT_HIT: u32 = 4
+pub const EV_CLOT_BROKEN: u32 = 8
+pub const EV_ENEMY: u32 = 16
+pub const EV_RED_CELL: u32 = 32
+pub const EV_REFILL: u32 = 64
+pub const EV_DEATH: u32 = 128
+pub const EV_EXTRA_LIFE: u32 = 256
+pub const EV_BEAT: u32 = 512
+pub const EV_TANK_FULL: u32 = 1024
+
+const SHOTS: u64 = 4
+const BURSTS: u64 = 8
+const BURST_TICKS: i32 = 48
+const DEATH_TICKS: i32 = 70
+const SPAWN_Y: i32 = 24
+/// Pixels visible above the ship's tail.
+const VIEW_AHEAD: i32 = 180
+const BURST_CLOT: i32 = 5
+const BURST_SHIP: i32 = 6
+
+@repr(C)
+@derive(Copy)
+pub struct Shot { live: i32, x: i32, y: i32, strong: i32 }
+
+/// Something that broke apart; the JS turns it into particles.
+@repr(C)
+@derive(Copy)
+pub struct Burst { kind: i32, x: i32, y: i32, age: i32 }
+
+@repr(C)
+@derive(Copy)
+pub struct Game {
+    course: Course
+    tick: u32
+    state: i32
+    wait: i32
+    cause: i32
+    index: u32
+    checkpoint: u32
+    pulse: i32
+    bpm: i32
+    /// Ship center, in Q8.
+    x: i32
+    vx: i32
+    /// Ship tail within the current section, in Q8.
+    y: i32
+    speed: i32
+    oxygen: i32
+    score: i32
+    lives: i32
+    clots: i32
+    reload: i32
+    input: u32
+    shots: [Shot; 4]
+    bursts: [Burst; 8]
+    behind: Section
+    here: Section
+    ahead: Section
+}
+
+pub fn Game.new(course: Course) -> Game {
+    let g = Game {
+        course
+        tick: 0
+        state: READY
+        wait: 0
+        cause: 0
+        index: course.first
+        checkpoint: course.first
+        pulse: 0
+        bpm: course.bpm
+        x: 0
+        vx: 0
+        y: 0
+        speed: 0
+        oxygen: 0
+        score: 0
+        lives: LIVES_START
+        clots: 0
+        reload: 0
+        input: 0
+        shots: [Shot { live: 0, x: 0, y: 0, strong: 0 }; 4]
+        bursts: [Burst { kind: 0, x: 0, y: 0, age: 0 }; 8]
+        behind: empty_section()
+        here: empty_section()
+        ahead: empty_section()
+    }
+    respawn(mut g)
+    g
+}
+
+/// Back to the checkpoint with a full tank.
+priv fn respawn(mut g: Game) {
+    g.index = g.checkpoint
+    g.bpm = g.course.bpm_at(g.index)
+    g.behind = empty_section()
+    g.here = g.course.section(g.index)
+    g.ahead = g.course.section(g.index + 1)
+    g.state = READY
+    g.wait = 0
+    g.x = WIDTH / 2 * Q
+    g.vx = 0
+    g.y = SPAWN_Y * Q
+    g.speed = SPEED_CRUISE
+    g.oxygen = OXYGEN_MAX
+    g.reload = RELOAD_HELD
+    for s in mut g.shots { s.live = 0 }
+    for b in mut g.bursts { b.kind = 0 }
+}
+
+/// Walls at `y` px of the current section, which may fall in the previous or next one.
+pub fn Game.slice(g: Game, y: i32) -> Slice {
+    if y < 0 {
+        g.behind.slice(y + LENGTH)
+    } else if y >= LENGTH {
+        g.ahead.slice(y - LENGTH)
+    } else {
+        g.here.slice(y)
+    }
+}
+
+/// Takes a free burst, or the oldest one.
+priv fn burst(mut g: Game, kind: i32, x: i32, y: i32) {
+    let pick: u64 = 0
+    for i in 0..BURSTS {
+        if g.bursts[i].kind == 0 {
+            pick = i
+            break
+        }
+        if g.bursts[i].age > g.bursts[pick].age { pick = i }
+    }
+    g.bursts[pick] = Burst { kind, x, y, age: 0 }
+}
+
+priv fn add_score(mut g: Game, points: i32) -> u32 {
+    let before = g.score / POINTS_PER_LIFE
+    g.score += points
+    if g.score / POINTS_PER_LIFE > before && g.lives < LIVES_MAX {
+        g.lives += 1
+        EV_EXTRA_LIFE
+    } else {
+        0
+    }
+}
+
+priv fn die(mut g: Game, cause: i32) -> u32 {
+    g.state = DYING
+    g.cause = cause
+    g.wait = DEATH_TICKS
+    let x = g.x / Q
+    let y = g.y / Q + SHIP_HEIGHT / 2
+    burst(mut g, BURST_SHIP, x, y)
+    EV_DEATH
+}
+
+/// Does the ship overlap the body? `base` is where its section starts, relative to the current one.
+priv fn touches(g: Game, b: Body, base: i32) -> bool {
+    let y = g.y / Q
+    let dx = (g.x / Q - b.x / Q).abs()
+    dx < SHIP_HALF + half_width(b.kind) && y < base + b.y + height_of(b.kind) && y + SHIP_HEIGHT > base + b.y
+}
+
+/// Bodies above `top` have not entered the screen yet and stay still.
+priv fn move_bodies(mut s: Section, top: i32) {
+    for b in mut s.bodies {
+        if b.kind == NOTHING || b.vx == 0 || b.y > top { continue }
+        b.x += b.vx
+        if b.kind == PARASITE {
+            // Crosses the whole screen, over the walls, and comes around again.
+            if b.x > b.hi + 60 * Q { b.x = b.lo }
+            if b.x < b.lo - 60 * Q { b.x = b.hi }
+        } else if b.x >= b.hi || b.x <= b.lo {
+            b.x = min(max(b.x, b.lo), b.hi)
+            b.vx = -b.vx
+        }
+    }
+}
+
+priv fn fire(mut g: Game, input: u32) -> u32 {
+    g.reload = min(g.reload + 1, 100)
+    if input & INPUT_FIRE == 0 { return 0 }
+    let tapped = g.input & INPUT_FIRE == 0
+    if g.reload < (if tapped { RELOAD_TAP } else { RELOAD_HELD }) { return 0 }
+    for i in 0..SHOTS {
+        if g.shots[i].live == 0 {
+            let strong = on_beat(g.pulse)
+            g.shots[i] = Shot { live: 1, x: g.x / Q, y: g.y + SHIP_HEIGHT * Q, strong: if strong { 1 } else { 0 } }
+            g.reload = 0
+            return if strong { EV_SHOT | EV_STRONG_SHOT } else { EV_SHOT }
+        }
+    }
+    0
+}
+
+/// The nearest body a shot crosses between `y0` and `y1`, in pixels of that body's section.
+priv fn body_hit(s: Section, x: i32, y0: i32, y1: i32) -> Option<u64> {
+    let found: Option<u64> = .None
+    let nearest = std.i32.MAX
+    for i in 0..BODIES {
+        let b = s.bodies[i]
+        if b.kind == NOTHING || b.y >= nearest { continue }
+        let dx = (x - b.x / Q).abs()
+        if dx <= half_width(b.kind) && y1 >= b.y && y0 <= b.y + height_of(b.kind) {
+            found = .Some(i)
+            nearest = b.y
+        }
+    }
+    found
+}
+
+priv fn destroy(mut g: Game, b: Body, base: i32) -> u32 {
+    burst(mut g, b.kind, b.x / Q, base + b.y + height_of(b.kind) / 2)
+    let bonus = add_score(mut g, points_for(b.kind))
+    bonus | (if b.kind == RED_CELL { EV_RED_CELL } else { EV_ENEMY })
+}
+
+priv fn hit_clot(mut g: Game, strong: bool) -> u32 {
+    g.here.clot = max(0, g.here.clot - (if strong { 2 } else { 1 }))
+    if g.here.clot > 0 { return EV_CLOT_HIT }
+    g.clots += 1
+    g.checkpoint = g.index + 1
+    burst(mut g, BURST_CLOT, WIDTH / 2, CLOT_Y + CLOT_HEIGHT / 2)
+    let c = g.course
+    if c.sections > 0 && g.checkpoint >= c.first + c.sections { g.state = WON }
+    EV_CLOT_BROKEN | add_score(mut g, POINTS_CLOT)
+}
+
+priv fn move_shots(mut g: Game, travelled: i32) -> u32 {
+    let ev: u32 = 0
+    for i in 0..SHOTS {
+        let shot = g.shots[i]
+        if shot.live == 0 { continue }
+        let y0 = shot.y / Q
+        let y = shot.y + SHOT_SPEED + travelled
+        let y1 = y / Q + SHOT_HEIGHT
+        g.shots[i].y = y
+        // Nearest first: this section's bodies, then its clot, then the next section.
+        if body_hit(g.here, shot.x, y0, y1) is .Some(k) {
+            let b = g.here.bodies[k]
+            g.here.bodies[k].kind = NOTHING
+            g.shots[i].live = 0
+            ev = ev | destroy(mut g, b, 0)
+        } else if g.here.clot > 0 && y1 >= CLOT_Y {
+            g.shots[i].live = 0
+            ev = ev | hit_clot(mut g, shot.strong == 1)
+        } else if body_hit(g.ahead, shot.x, y0 - LENGTH, y1 - LENGTH) is .Some(k) {
+            let b = g.ahead.bodies[k]
+            g.ahead.bodies[k].kind = NOTHING
+            g.shots[i].live = 0
+            ev = ev | destroy(mut g, b, LENGTH)
+        } else if y / Q > g.y / Q + VIEW_AHEAD || !g.slice(y / Q).fits(shot.x, 0) {
+            g.shots[i].live = 0
+        }
+    }
+    ev
+}
+
+priv fn enter_next_section(mut g: Game) {
+    g.y -= LENGTH * Q
+    g.index += 1
+    g.bpm = g.course.bpm_at(g.index)
+    g.behind = g.here
+    g.here = g.ahead
+    g.ahead = g.course.section(g.index + 1)
+    for s in mut g.shots { s.y -= LENGTH * Q }
+    for b in mut g.bursts { b.y -= LENGTH }
+}
+
+/// Oxygen and collisions. Returns events and the cause of death, zero when alive.
+priv fn contact(mut g: Game) -> (u32, i32) {
+    let refilling = false
+    let crashed = false
+    for i in 0..BODIES {
+        for (b, base) in [(g.here.bodies[i], 0i32), (g.ahead.bodies[i], LENGTH), (g.behind.bodies[i], -LENGTH)] {
+            if b.kind != NOTHING && touches(g, b, base) {
+                if b.kind == RED_CELL { refilling = true } else { crashed = true }
+            }
+        }
+    }
+    let before = g.oxygen
+    g.oxygen = breathe(g.oxygen, refilling)
+    let ev: u32 = if !refilling {
+        0
+    } else if g.oxygen == OXYGEN_MAX && before < OXYGEN_MAX {
+        EV_REFILL | EV_TANK_FULL
+    } else {
+        EV_REFILL
+    }
+    let x = g.x / Q
+    let y = g.y / Q
+    let in_clot = g.here.clot > 0 && y + SHIP_HEIGHT > CLOT_Y && y < CLOT_Y + CLOT_HEIGHT
+    // The nose is a point, so clipping a corner with the wing tips is forgiven there.
+    let clear = g.slice(y).fits(x, SHIP_HALF) && g.slice(y + 5).fits(x, SHIP_HALF) && g.slice(y + SHIP_HEIGHT).fits(x, 1)
+    let cause = if crashed {
+        DEATH_ENEMY
+    } else if in_clot {
+        DEATH_CLOT
+    } else if !clear {
+        DEATH_WALL
+    } else if g.oxygen <= 0 {
+        DEATH_OXYGEN
+    } else {
+        0
+    }
+    (ev, cause)
+}
+
+priv fn fly(mut g: Game, input: u32) -> u32 {
+    let right: i32 = if input & INPUT_RIGHT != 0 { 1 } else { 0 }
+    let left: i32 = if input & INPUT_LEFT != 0 { 1 } else { 0 }
+    g.vx = approach(g.vx, (right - left) * SHIP_VX, SHIP_AX)
+    g.x += g.vx
+    g.speed = approach(g.speed, target_speed(input), SPEED_EASE)
+    let travelled = travel(g.speed, g.pulse)
+    let ev = fire(mut g, input)
+    g.y += travelled
+    let top = g.y / Q + VIEW_AHEAD - 20
+    move_bodies(mut g.here, top)
+    move_bodies(mut g.ahead, top - LENGTH)
+    ev = ev | move_shots(mut g, travelled)
+    if g.state == WON { return ev }
+    if g.y >= LENGTH * Q { enter_next_section(mut g) }
+    let (touched, cause) = contact(mut g)
+    ev = ev | touched
+    if cause != 0 { ev = ev | die(mut g, cause) }
+    ev
+}
+
+/// One tick of 1/60 s. Returns event bits for sound and effects.
+pub fn Game.step(mut g: Game, input: u32) -> u32 {
+    let ev: u32 = 0
+    g.tick = g.tick.wrapping_add(1)
+    let before = g.pulse
+    g.pulse = next_pulse(g.pulse, g.bpm)
+    if g.pulse < before { ev = ev | EV_BEAT }
+    for b in mut g.bursts {
+        if b.kind != 0 {
+            b.age += 1
+            if b.age >= BURST_TICKS { b.kind = 0 }
+        }
+    }
+    // A fresh press starts the run, so a key held through a crash does not.
+    if g.state == READY && input != 0 && g.input == 0 { g.state = PLAYING }
+    if g.state == PLAYING {
+        ev = ev | fly(mut g, input)
+    } else if g.state == DYING {
+        g.wait -= 1
+        if g.wait <= 0 {
+            if g.lives == 0 {
+                g.state = OVER
+            } else {
+                g.lives -= 1
+                respawn(mut g)
+            }
+        }
+    }
+    g.input = input
+    ev
+}

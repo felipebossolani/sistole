@@ -1,0 +1,70 @@
+/// Everything the JS needs to draw one frame, already in screen coordinates.
+/// Layout: `FRAME_HEADER` numbers, 4 wall edges per scanline, then bodies (4 each: kind, x, y, vx),
+/// shots (3 each: x, y, strong) and bursts (4 each: kind, x, y, age). Counts are in the header.
+namespace sistole
+
+pub const FRAME_HEADER: u64 = 32
+pub const FRAME_LEN: u64 = 1500
+
+priv fn screen_y(g: Game, y: i32) -> i32 { HEIGHT - 1 - (y - g.y / Q + SHIP_FROM_BOTTOM) }
+
+pub fn Game.frame(g: Game, mut out: [i32]) -> u32 {
+    let c = g.course
+    let header: [i32; 32] = [
+        g.state, g.score, g.lives, g.oxygen,
+        OXYGEN_MAX, OXYGEN_ALARM, g.pulse, BEAT,
+        if on_beat(g.pulse) { 1 } else { 0 }, current(g.pulse), g.bpm, g.index.to_i32(),
+        (g.index - c.first).to_i32(), c.sections.to_i32(), g.clots, g.cause,
+        g.x / Q, screen_y(g, g.y / Q), g.vx, g.speed,
+        c.palette_at(g.index), c.name, c.mode, c.difficulty_at(g.index),
+        screen_y(g, CLOT_Y), CLOT_HEIGHT, g.here.clot, g.here.clot_max,
+        g.y / Q, 0, 0, 0,
+    ]
+    for i in 0..FRAME_HEADER { out[i] = header[i] }
+    let k = FRAME_HEADER
+    let bottom = g.y / Q - SHIP_FROM_BOTTOM
+    for line in 0..HEIGHT {
+        let s = g.slice(bottom + HEIGHT - 1 - line)
+        out[k] = s.l
+        out[k + 1] = s.r
+        out[k + 2] = s.il
+        out[k + 3] = s.ir
+        k += 4
+    }
+    let bodies: i32 = 0
+    for i in 0..BODIES {
+        for (b, base) in [(g.behind.bodies[i], -LENGTH), (g.here.bodies[i], 0i32), (g.ahead.bodies[i], LENGTH)] {
+            let y = screen_y(g, b.y + base)
+            if b.kind == NOTHING || y < 0 || y - height_of(b.kind) > HEIGHT { continue }
+            out[k] = b.kind
+            out[k + 1] = b.x / Q
+            out[k + 2] = y
+            out[k + 3] = b.vx
+            k += 4
+            bodies += 1
+        }
+    }
+    let shots: i32 = 0
+    for s in g.shots {
+        if s.live == 0 { continue }
+        out[k] = s.x
+        out[k + 1] = screen_y(g, s.y / Q)
+        out[k + 2] = s.strong
+        k += 3
+        shots += 1
+    }
+    let bursts: i32 = 0
+    for b in g.bursts {
+        if b.kind == 0 { continue }
+        out[k] = b.kind
+        out[k + 1] = b.x
+        out[k + 2] = screen_y(g, b.y)
+        out[k + 3] = b.age
+        k += 4
+        bursts += 1
+    }
+    out[29] = bodies
+    out[30] = shots
+    out[31] = bursts
+    k.to_u32()
+}
