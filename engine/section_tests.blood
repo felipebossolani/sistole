@@ -59,7 +59,7 @@ priv fn assert_crossable(seed: u32, index: u32, difficulty: i32, bpm: i32) {
 }
 
 test "Should_BeCrossableWithOxygen_When_SeedIsArbitrary" (seed: u64) {
-    for k in 0..10u32 {
+    for k in 0..30u32 {
         for difficulty in 0..=DIFFICULTY_MAX {
             let s = (seed * 7919 + 13).to_u32() + k
             assert_crossable(s, k, difficulty, 60)
@@ -79,6 +79,19 @@ test "Should_BeCrossableWithOxygen_When_PlayingEachCampaignStage" {
         for i in c.first..c.first + c.sections {
             assert_crossable(c.seed, i, c.difficulty_at(i), c.bpm_at(i))
             assert_crossable(c.seed, i, c.difficulty_at(i), BPM_MAX)
+        }
+    }
+}
+
+test "Should_BendWallsGently_When_Generated" (seed: u64) {
+    for i in 0..60u32 {
+        for difficulty in 0..=DIFFICULTY_MAX {
+            let s = generate_section(seed.to_u32() + 5000, i, difficulty)
+            for r in 0..160u64 {
+                // One extra pixel for integer rounding.
+                assert (s.left[r + 1] - s.left[r]).abs() <= BEND_MAX + 1
+                assert (s.right[r + 1] - s.right[r]).abs() <= BEND_MAX + 1
+            }
         }
     }
 }

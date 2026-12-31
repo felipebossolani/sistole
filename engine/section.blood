@@ -127,7 +127,8 @@ priv fn carve_forked(mut s: Section, mut dice: Dice, difficulty: i32) {
     let channel = FORK_CHANNEL - difficulty
     for k in 0..2i32 {
         let start = 20 + k * 62
-        let end = start + 38 + dice.below(10)
+        // Short enough to leave the walls room to close in gently on both sides.
+        let end = start + 30 + dice.below(9)
         let island = ISLAND_HALF + dice.below(60 - channel)
         let half = min(island + channel, CENTER - MARGIN)
         let slack = min(CENTER - MARGIN - half, 10)
@@ -172,24 +173,34 @@ priv fn free_span(s: Section, y: i32, height: i32, side: i32) -> (i32, i32) {
     (lo, hi)
 }
 
+/// Puts a red cell in `slot` if either branch has room for it.
+priv fn place_red_cell(mut s: Section, mut dice: Dice, slot: i32) -> bool {
+    let y = SLOT_Y + slot * SLOT_STEP
+    let half = half_width(RED_CELL) + 1
+    let side = dice.below(2)
+    for branch in [side, 1 - side] {
+        let (lo, hi) = free_span(s, y, height_of(RED_CELL), branch)
+        let room = hi - lo - 2 * half
+        if room >= 0 {
+            let x = lo + half + dice.below(room + 1)
+            s.bodies[slot.to_u64()] = Body { kind: RED_CELL, x: x * Q, y, vx: 0, lo: 0, hi: 0 }
+            return true
+        }
+    }
+    false
+}
+
+/// One red cell per band, near its middle: too early or too late and the tank would not last.
 priv fn place_red_cells(mut s: Section, mut dice: Dice, difficulty: i32) {
     let count = red_cells_per_section(difficulty)
-    let slots = BODIES.to_i32()
-    let band = slots / count
-    let half = half_width(RED_CELL) + 1
+    let band = BODIES.to_i32() / count
     for k in 0..count {
-        let first = k * band + band / 3 + dice.below(band / 3)
-        // Slide to the next slot when the cell does not fit in this one.
-        for step in 0..band {
-            let slot = (first + step) % slots
-            let y = SLOT_Y + slot * SLOT_STEP
-            let (lo, hi) = free_span(s, y, height_of(RED_CELL), dice.below(2))
-            let room = hi - lo - 2 * half
-            if room >= 0 && s.bodies[slot.to_u64()].kind == NOTHING {
-                let x = lo + half + dice.below(room + 1)
-                s.bodies[slot.to_u64()] = Body { kind: RED_CELL, x: x * Q, y, vx: 0, lo: 0, hi: 0 }
-                break
-            }
+        let middle = k * band + band / 3 + dice.below(band / 3)
+        // Tries the nearest slots first: 0, -1, +1, -2, +2...
+        for step in 0..2 * band {
+            let slot = if step % 2 == 0 { middle + step / 2 } else { middle - step / 2 - 1 }
+            if slot < k * band || slot >= (k + 1) * band { continue }
+            if place_red_cell(mut s, mut dice, slot) { break }
         }
     }
 }
