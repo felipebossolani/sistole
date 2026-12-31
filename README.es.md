@@ -4,6 +4,8 @@
 
 Un juego de navegador en el que pilotas una nanonave por la arteria hasta el corazón. La corriente se acelera con cada latido, y el disparo hecho justo en el latido daña el doble a los coágulos.
 
+**[Juega ahora](https://felipebossolani.github.io/sistole/)**
+
 ![Una nanonave acercándose a un coágulo](web/card.png)
 
 - **Río del Día:** un río sin fin por fecha UTC, igual para todos. Añade `?seed=LOQUESEA` a la URL para jugar o compartir otro.
@@ -49,3 +51,7 @@ Más: [reglas](docs/reglas.md) · [decisiones, en inglés](docs/decisions.md)
 Creado por Felipe Bossolani: [X](https://x.com/felipebossolani) · [GitHub](https://github.com/felipebossolani)
 
 Inspirado en River Raid, de Carol Shaw (1982). Sin afiliación con Activision. Código, arte, sonido y textos originales.
+
+## Licencia
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): úsalo, modifícalo y compártelo libremente, siempre que no sea con fines comerciales. Conserva el aviso de copyright.

@@ -4,6 +4,8 @@
 
 A browser game where you fly a nanoship up an artery to the heart. The current surges with every heartbeat, and a shot fired on the beat hits clots twice as hard.
 
+**[Play now](https://felipebossolani.github.io/sistole/)**
+
 ![A nanoship approaching a clot](web/card.png)
 
 - **River of the Day:** one endless river per UTC date, the same for everyone. Add `?seed=ANYTHING` to the URL to play or share another one.
@@ -49,3 +51,7 @@ More: [rules](docs/rules.md) · [decisions](docs/decisions.md)
 Created by Felipe Bossolani: [X](https://x.com/felipebossolani) · [GitHub](https://github.com/felipebossolani)
 
 Inspired by River Raid, designed by Carol Shaw (1982). Not affiliated with Activision. All code, art, sound and text are original.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): use, change and share it freely, as long as it is not for commercial purposes. Keep the copyright notice.
